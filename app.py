@@ -16,7 +16,7 @@ import requests
 import streamlit as st
 import yfinance as yf
 
-st.set_page_config(page_title="Stock Report Card", page_icon="📊", layout="wide")
+st.set_page_config(page_title="Stock Report Card by Edward Cho and Hyunmin Cho", page_icon="📊", layout="wide")
 
 # --------------------------------------------------------------------------
 # Look and feel
