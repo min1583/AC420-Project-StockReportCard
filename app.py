@@ -207,6 +207,14 @@ def fetch(ticker):
         info = t.info or {}
     except Exception:
         info = {}
+    # Yahoo's info endpoint sometimes comes back empty, so try fast_info for market cap
+    if not info.get("marketCap"):
+        try:
+            mc = t.fast_info["market_cap"]
+            if mc:
+                info["marketCap"] = float(mc)
+        except Exception:
+            pass
     inc, bal, cf = t.income_stmt, t.balance_sheet, t.cashflow
     hist = t.history(period="5y", auto_adjust=True)
     spy = yf.Ticker("SPY").history(period="5y", auto_adjust=True)
@@ -234,8 +242,11 @@ def compute_metrics(info, inc, bal, cf, hist, spy, col=0):
     ocf = pick(cf, ["Operating Cash Flow", "Cash Flow From Continuing Operating Activities"], col)
 
     mv = info.get("marketCap", np.nan) if col == 0 else np.nan
-    if is_missing(mv) and not hist.empty and info.get("sharesOutstanding"):
-        mv = hist["Close"].iloc[-1] * info["sharesOutstanding"]
+    if col == 0 and is_missing(mv) and not hist.empty:
+        # last resort: shares from the balance sheet times the latest close
+        shares = info.get("sharesOutstanding") or pick(bal, ["Ordinary Shares Number", "Share Issued"], 0)
+        if not is_missing(shares):
+            mv = float(hist["Close"].iloc[-1]) * shares
 
     # Average of this year and last year, same as the notebook (falls back to this year if no prior year)
     at_prev = pick(bal, ["Total Assets"], col + 1)
@@ -379,6 +390,10 @@ with tab_card:
 
     m = compute_metrics(info, inc, bal, cf, hist, spy)
     s = scores_from_metrics(m, sic2)
+    missing_cats = [LABELS[k] for k in SCORES if is_missing(s[k])]
+    if missing_cats:
+        st.warning(f"Yahoo Finance didn't return enough data for: {', '.join(missing_cats)}. "
+                   "Those count as average in the overall grade, so treat it with caution.")
     prob = logit_prob(s)
     overall = overall_letter(prob)
     fy = inc.columns[0]
